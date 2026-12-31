@@ -1,6 +1,7 @@
 #include "packingsolver/rectangleguillotine/instance_builder.hpp"
 #include "packingsolver/rectangleguillotine/optimize.hpp"
 #include "packingsolver/rectangleguillotine/solution_builder.hpp"
+#include "rectangleguillotine/column_generation_strips.hpp"
 
 #include <gtest/gtest.h>
 #include <boost/filesystem.hpp>
@@ -441,6 +442,42 @@ std::vector<RectangleGuillotineColumnGenerationStripsTestParams> column_generati
                 fs::path("data") / "rectangleguillotine" / "tests" / "open_dimension_y_column_generation_strips_minimum_waste_length" / "parameters.csv",
                 fs::path("data") / "rectangleguillotine" / "tests" / "open_dimension_y_column_generation_strips_minimum_waste_length" / "solution.csv",
             }};
+}
+
+TEST(RectangleGuillotineColumnGenerationStrips, HorizontalOpenDimensionXBound)
+{
+    // The items fit in two horizontal strips of height 500: 40 + 60 and
+    // 50 + 50. The strips span the whole width of the bin, 110. Their total
+    // height, 1000, must not be reported as a bound on the width.
+    InstanceBuilder instance_builder;
+    instance_builder.set_objective(packingsolver::Objective::OpenDimensionX);
+    instance_builder.set_number_of_stages(2);
+    instance_builder.set_cut_type(CutType::NonExact);
+    instance_builder.set_first_stage_orientation(CutOrientation::Horizontal);
+    instance_builder.add_bin_type(110, 1000);
+    instance_builder.add_item_type(40, 500, true);
+    instance_builder.add_item_type(60, 500, true);
+    packingsolver::ItemTypeId item_type_id = instance_builder.add_item_type(50, 500, true);
+    instance_builder.set_item_type_copies(item_type_id, 2);
+    const Instance instance = instance_builder.build();
+
+    for (packingsolver::OptimizationMode optimization_mode: {
+            packingsolver::OptimizationMode::Anytime,
+            packingsolver::OptimizationMode::NotAnytime,
+            packingsolver::OptimizationMode::NotAnytimeDeterministic,
+            packingsolver::OptimizationMode::NotAnytimeSequential}) {
+        SCOPED_TRACE(testing::Message() << "mode " << (int)optimization_mode);
+        ColumnGenerationStripsParameters parameters;
+        parameters.verbosity_level = 0;
+        parameters.optimization_mode = optimization_mode;
+        const ColumnGenerationStripsOutput output = column_generation_strips(instance, parameters);
+
+        const Solution& solution = output.solution_pool.best();
+        ASSERT_TRUE(solution.full());
+        EXPECT_TRUE(solution.feasible());
+        EXPECT_EQ(solution.width(), 110);
+        EXPECT_LE(output.open_dimension_x_bound, 110);
+    }
 }
 
 TEST_P(RectangleGuillotineColumnGenerationStripsTest, RectangleGuillotineColumnGenerationStrips)

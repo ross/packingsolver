@@ -2769,6 +2769,10 @@ void column_generation_strips_horizontal(
             // (and leaves every other objective untouched), so
             // 'flipped_output''s bound must be routed back according to the
             // true (unflipped) 'instance' objective, not the flipped one.
+            // With OpenDimensionX, the flipped search minimizes the total
+            // height of the horizontal strips instead of the width: its
+            // solutions are valid, but its bound isn't a bound on the width,
+            // so it isn't forwarded.
             if (flipped_output.is_proven_infeasible) {
                 algorithm_formatter.update_is_proven_infeasible(
                         unflip_label(flipped_output.is_proven_infeasible_label));
@@ -2776,10 +2780,6 @@ void column_generation_strips_horizontal(
                 algorithm_formatter.update_knapsack_bound(
                         flipped_output.knapsack_bound,
                         unflip_label(flipped_output.knapsack_bound_label));
-            } else if (instance.objective() == Objective::OpenDimensionX) {
-                algorithm_formatter.update_open_dimension_x_bound(
-                        flipped_output.open_dimension_x_bound,
-                        unflip_label(flipped_output.open_dimension_x_bound_label));
             } else if (instance.objective() == Objective::OpenDimensionY) {
                 algorithm_formatter.update_open_dimension_y_bound(
                         flipped_output.open_dimension_x_bound,
