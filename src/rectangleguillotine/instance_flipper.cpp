@@ -85,6 +85,9 @@ Instance InstanceFlipper::flip(const Instance& instance)
         flipped_instance_builder.set_item_type_copies(
                 flipped_item_type_id,
                 item_type.copies);
+        flipped_instance_builder.set_item_type_copies_min(
+                flipped_item_type_id,
+                item_type.copies_min);
     }
     // Copy resource consumptions, now that both bin and item types have
     // been added (bin type ids and item type ids line up 1:1 with

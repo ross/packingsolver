@@ -2,6 +2,7 @@
 #include "packingsolver/rectangleguillotine/optimize.hpp"
 #include "packingsolver/rectangleguillotine/solution_builder.hpp"
 #include "rectangleguillotine/column_generation_strips.hpp"
+#include "rectangleguillotine/instance_flipper.hpp"
 
 #include <gtest/gtest.h>
 #include <boost/filesystem.hpp>
@@ -547,6 +548,31 @@ TEST_P(RectangleGuillotineColumnGenerationStripsAnyOrientationTest, KnapsackInfe
     EXPECT_NEAR(output.knapsack_bound, 10000, 1e-6);
 }
 
+TEST_P(RectangleGuillotineColumnGenerationStripsAnyOrientationTest, KnapsackInfeasibleBothOrientations)
+{
+    // The two items are mandatory, and they fit neither side by side nor one
+    // above the other.
+    bool transpose = std::get<1>(GetParam());
+    InstanceBuilder instance_builder;
+    instance_builder.set_objective(packingsolver::Objective::Knapsack);
+    instance_builder.set_number_of_stages(2);
+    instance_builder.set_cut_type(CutType::NonExact);
+    instance_builder.set_first_stage_orientation(CutOrientation::Any);
+    instance_builder.add_bin_type(100, 100);
+    packingsolver::ItemTypeId item_type_id = (!transpose)?
+        instance_builder.add_item_type(60, 70, true):
+        instance_builder.add_item_type(70, 60, true);
+    instance_builder.set_item_type_copies(item_type_id, 2);
+    instance_builder.set_item_type_copies_min(item_type_id, 2);
+    Instance instance = instance_builder.build();
+
+    ColumnGenerationStripsParameters parameters;
+    parameters.optimization_mode = std::get<0>(GetParam());
+    Output output = column_generation_strips(instance, parameters);
+
+    EXPECT_TRUE(output.is_proven_infeasible);
+}
+
 TEST_P(RectangleGuillotineColumnGenerationStripsAnyOrientationTest, OpenDimensionBound)
 {
     // With the strips stacked along the open dimension, the best value is 110.
@@ -613,3 +639,42 @@ INSTANTIATE_TEST_SUITE_P(
                 packingsolver::OptimizationMode::NotAnytimeDeterministic,
                 packingsolver::OptimizationMode::NotAnytimeSequential),
             testing::Bool()));
+
+TEST(RectangleGuillotineColumnGenerationStripsHorizontalOrientationTest, KnapsackInfeasible)
+{
+    // The items are mandatory. They fill the bin with two vertical strips
+    // (50 + 50 and 100), but the instance is infeasible with horizontal strips.
+    InstanceBuilder instance_builder;
+    instance_builder.set_objective(packingsolver::Objective::Knapsack);
+    instance_builder.set_number_of_stages(2);
+    instance_builder.set_cut_type(CutType::NonExact);
+    instance_builder.set_first_stage_orientation(CutOrientation::Horizontal);
+    instance_builder.add_bin_type(100, 100);
+    packingsolver::ItemTypeId item_type_id_1 = instance_builder.add_item_type(60, 50, true);
+    instance_builder.set_item_type_copies(item_type_id_1, 2);
+    instance_builder.set_item_type_copies_min(item_type_id_1, 2);
+    packingsolver::ItemTypeId item_type_id_2 = instance_builder.add_item_type(40, 100, true);
+    instance_builder.set_item_type_copies_min(item_type_id_2, 1);
+    Instance instance = instance_builder.build();
+
+    ColumnGenerationStripsParameters parameters;
+    Output output = column_generation_strips(instance, parameters);
+
+    EXPECT_TRUE(output.is_proven_infeasible);
+}
+
+TEST(RectangleGuillotineInstanceFlipper, CopiesTheMinimumCopies)
+{
+    InstanceBuilder instance_builder;
+    instance_builder.set_objective(packingsolver::Objective::Knapsack);
+    instance_builder.add_bin_type(100, 100);
+    packingsolver::ItemTypeId item_type_id = instance_builder.add_item_type(60, 50);
+    instance_builder.set_item_type_copies(item_type_id, 3);
+    instance_builder.set_item_type_copies_min(item_type_id, 2);
+    Instance instance = instance_builder.build();
+
+    InstanceFlipper instance_flipper(instance);
+    const Instance& flipped_instance = instance_flipper.flipped_instance();
+
+    EXPECT_EQ(flipped_instance.item_type(item_type_id).copies_min, 2);
+}
