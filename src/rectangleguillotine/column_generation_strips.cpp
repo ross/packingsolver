@@ -15,6 +15,7 @@
 
 #include "columngenerationsolver/algorithms/limited_discrepancy_search.hpp"
 
+#include <cmath>
 #include <mutex>
 
 using namespace packingsolver;
@@ -2688,9 +2689,7 @@ void column_generation_strips_vertical(
             = static_cast<const columngenerationsolver::LimitedDiscrepancySearchOutput&>(cgs_output);
         // By the extended reals convention, the optimal value of an
         // infeasible maximization problem is -inf: item_type.copies_min too
-        // large to fit, for instance. OpenDimensionX has no such notion (an
-        // open-ended bin can always fit every item), so this is checked only
-        // for Knapsack, the sole objective handled below where it applies.
+        // large to fit, for instance.
         std::stringstream ss;
         ss << "V n " << cgslds_output.number_of_nodes;
         if (instance.objective() == Objective::Knapsack
@@ -2718,10 +2717,17 @@ void column_generation_strips_vertical(
                     cgslds_output.bound * multiplier_profit + negative_penalty_sum(instance),
                     ss.str());
         } else if (instance.objective() == Objective::OpenDimensionX) {
+            // The bound is infinite if an item doesn't fit in the bin.
+            if (!std::isfinite(cgslds_output.bound))
+                return;
             const BinType& bin_type = instance.bin_type(0);
             double multiplier_length = largest_power_of_two_lesser_or_equal(bin_type.rect.w);
+            // The cost of a strip includes the cut after it (see
+            // 'solution_to_column'), but there is no cut after the last one.
             algorithm_formatter.update_open_dimension_x_bound(
-                    (Length)(cgslds_output.bound * multiplier_length),
+                    (Length)(cgslds_output.bound * multiplier_length
+                        + instance.x_start(bin_type)
+                        - instance.parameters().cut_thickness),
                     ss.str());
         }
     };
@@ -2813,13 +2819,10 @@ void update_bounds_any_orientation(
         AlgorithmFormatter& algorithm_formatter)
 {
     const BinType& bin_type = instance.bin_type(0);
-    // The open dimension bound of an orientation includes a cut after its last
-    // strip, which the value of a solution doesn't.
-    Length cut_thickness = instance.parameters().cut_thickness;
     if (instance.objective() == Objective::OpenDimensionX) {
         algorithm_formatter.update_open_dimension_x_bound(
                 (std::min)(
-                    output_vertical.open_dimension_x_bound - cut_thickness,
+                    output_vertical.open_dimension_x_bound,
                     bin_type.rect.w - bin_type.right_trim),
                 output_vertical.open_dimension_x_bound_label);
         return;
@@ -2827,7 +2830,7 @@ void update_bounds_any_orientation(
     if (instance.objective() == Objective::OpenDimensionY) {
         algorithm_formatter.update_open_dimension_y_bound(
                 (std::min)(
-                    output_horizontal.open_dimension_y_bound - cut_thickness,
+                    output_horizontal.open_dimension_y_bound,
                     bin_type.rect.h - bin_type.top_trim),
                 output_horizontal.open_dimension_y_bound_label);
         return;

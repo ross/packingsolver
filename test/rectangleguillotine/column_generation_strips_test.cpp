@@ -444,6 +444,86 @@ std::vector<RectangleGuillotineColumnGenerationStripsTestParams> column_generati
             }};
 }
 
+/** Trim before the first strip, and whether the instance is transposed. */
+class RectangleGuillotineColumnGenerationStripsOpenDimensionTest:
+    public testing::TestWithParam<std::tuple<packingsolver::Length, bool>> { };
+
+TEST_P(RectangleGuillotineColumnGenerationStripsOpenDimensionTest, CutThickness)
+{
+    // The three items fit in a single strip of length 33:
+    // 15 + 1 + 35 + 1 + 19 = 71.
+    packingsolver::Length trim = std::get<0>(GetParam());
+    bool transpose = std::get<1>(GetParam());
+    InstanceBuilder instance_builder;
+    instance_builder.set_number_of_stages(2);
+    instance_builder.set_cut_type(CutType::NonExact);
+    instance_builder.set_cut_thickness(1);
+    if (!transpose) {
+        instance_builder.set_objective(packingsolver::Objective::OpenDimensionY);
+        instance_builder.set_first_stage_orientation(CutOrientation::Horizontal);
+        packingsolver::BinTypeId bin_type_id = instance_builder.add_bin_type(71, 100);
+        instance_builder.add_trims(
+                bin_type_id,
+                0, TrimType::Hard,
+                0, TrimType::Hard,
+                trim, TrimType::Hard,
+                0, TrimType::Hard);
+        instance_builder.add_item_type(15, 21, true);
+        instance_builder.add_item_type(35, 33, true);
+        instance_builder.add_item_type(19, 31, true);
+    } else {
+        instance_builder.set_objective(packingsolver::Objective::OpenDimensionX);
+        instance_builder.set_first_stage_orientation(CutOrientation::Vertical);
+        packingsolver::BinTypeId bin_type_id = instance_builder.add_bin_type(100, 71);
+        instance_builder.add_trims(
+                bin_type_id,
+                trim, TrimType::Hard,
+                0, TrimType::Hard,
+                0, TrimType::Hard,
+                0, TrimType::Hard);
+        instance_builder.add_item_type(21, 15, true);
+        instance_builder.add_item_type(33, 35, true);
+        instance_builder.add_item_type(31, 19, true);
+    }
+    Instance instance = instance_builder.build();
+
+    ColumnGenerationStripsParameters parameters;
+    parameters.optimization_mode = packingsolver::OptimizationMode::NotAnytimeSequential;
+    Output output = column_generation_strips(instance, parameters);
+
+    const Solution& solution = output.solution_pool.best();
+    EXPECT_EQ((!transpose)? solution.height(): solution.width(), trim + 33);
+    EXPECT_EQ((!transpose)? output.open_dimension_y_bound: output.open_dimension_x_bound, trim + 33);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+        RectangleGuillotineColumnGenerationStrips,
+        RectangleGuillotineColumnGenerationStripsOpenDimensionTest,
+        testing::Combine(
+            testing::Values(0, 2),
+            testing::Bool()));
+
+TEST(RectangleGuillotineColumnGenerationStrips, OpenDimensionBoundItemNotFitting)
+{
+    // The item is higher than the bin: no solution, and no valid bound.
+    InstanceBuilder instance_builder;
+    instance_builder.set_objective(packingsolver::Objective::OpenDimensionX);
+    instance_builder.set_number_of_stages(2);
+    instance_builder.set_cut_type(CutType::NonExact);
+    instance_builder.set_first_stage_orientation(CutOrientation::Vertical);
+    instance_builder.set_cut_thickness(1);
+    instance_builder.add_bin_type(100, 50);
+    instance_builder.add_item_type(20, 60, true);
+    Instance instance = instance_builder.build();
+
+    ColumnGenerationStripsParameters parameters;
+    parameters.optimization_mode = packingsolver::OptimizationMode::NotAnytimeSequential;
+    Output output = column_generation_strips(instance, parameters);
+
+    EXPECT_EQ(output.solution_pool.best().number_of_items(), 0);
+    EXPECT_LE(output.open_dimension_x_bound, 100);
+}
+
 TEST_P(RectangleGuillotineColumnGenerationStripsTest, RectangleGuillotineColumnGenerationStrips)
 {
     test_column_generation_strips(GetParam(), false);
